@@ -41,7 +41,7 @@ public class AuthController {
         User user = new User();
         user.setName(request.getName());
         user.setEmail(request.getEmail());
-        user.setRole("ROLE_USER");  // Normal users only!
+        user.setRole("USER");  // Normal users only!
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         userRepository.save(user);
         // Save the new user

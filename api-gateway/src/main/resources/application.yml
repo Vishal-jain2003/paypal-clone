@@ -1,6 +1,5 @@
 server:
   port: 8080
-
 spring:
   application:
     name: api-gateway-service
@@ -10,42 +9,26 @@ spring:
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
       routes:
-
-        # 🔐 User Auth (Signup/Login)
+        # user micro service
         - id: user-service
           uri: http://localhost:8081
           predicates:
             - Path=/auth/**
 
-        # 👤 User Service (Get user info, etc.)
-        - id: user-service
-          uri: http://localhost:8081
-          predicates:
-            - Path=/api/users/**
-
-        # 💸 Transaction Service
+        # Transaction microservice
         - id: transaction-service
           uri: http://localhost:8082
           predicates:
             - Path=/api/transactions/**
 
-        # 🎁 Reward Service
+        # Reward Service
         - id: reward-service
           uri: http://localhost:8085
           predicates:
             - Path=/api/rewards/**
 
-        # 🔔 Notification Service
+        # Notification Service
         - id: notification-service
           uri: http://localhost:8084
           predicates:
             - Path=/api/notifications/**
-
-
-  jwt:
-    secret: my-super-secret-key-that-you-never-share
-
-
-logging:
-  level:
-    org.springframework.cloud.gateway: DEBUG
