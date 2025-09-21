@@ -16,8 +16,8 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/transactions/**").permitAll() //test
-                        .anyRequest().authenticated()
+                        .requestMatchers("/api/transactions/**").permitAll()
+                        .anyRequest().permitAll()
                 );
 
         return http.build();
