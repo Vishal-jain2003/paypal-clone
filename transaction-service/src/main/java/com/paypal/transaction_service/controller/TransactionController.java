@@ -50,10 +50,43 @@ public class TransactionController {
 
 
 
-    @GetMapping("/all")
-    public List<Transaction> getAll() {
-        return service.getAllTransactions();
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getById(@PathVariable("id") Long id) {
+        Transaction transaction = service.getTransactionById(id);
+        if (transaction == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Transaction with id " + id + " not found");
+        }
+        return ResponseEntity.ok(transaction);
     }
+
+
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<?> getTransactionsByUser(
+            @PathVariable("userId") Long userId,
+            HttpServletRequest request) {
+
+        // Read JWT userId forwarded by gateway
+        String tokenUserIdHeader = request.getHeader("X-User-Id");
+        if (tokenUserIdHeader == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Missing X-User-Id header from gateway");
+        }
+
+        Long tokenUserId = Long.parseLong(tokenUserIdHeader);
+
+        // Ensure user can only fetch their own transactions
+        if (!userId.equals(tokenUserId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You are not authorized to view these transactions.");
+        }
+
+        List<Transaction> transactions = service.getTransactionsByUser(userId);
+
+        return ResponseEntity.ok(transactions);
+    }
+
+
 
 
 

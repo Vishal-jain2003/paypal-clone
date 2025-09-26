@@ -18,7 +18,5 @@ public class RateLimitConfig {
             // fallback via ip address
             return Mono.just(exchange.getRequest().getRemoteAddress().getAddress().getHostAddress());
         };
-
     }
-
 }

@@ -201,8 +201,13 @@ public class TransactionServiceImpl implements TransactionService {
 
 
     @Override
-    public List<Transaction> getAllTransactions() {
-        return repository.findAll();
+    public Transaction getTransactionById(Long id) {
+        return repository.findById(id).orElse(null);
     }
+
+    public List<Transaction> getTransactionsByUser(Long userId) {
+        return repository.findBySenderIdOrReceiverId(userId, userId);
+    }
+
 
 }
