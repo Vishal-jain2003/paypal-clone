@@ -2,7 +2,7 @@ package com.paypal.transaction_service.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.paypal.transaction_service.dto.TransferRequest;
+import com.paypal.transaction_service.dto.TransactionResponse;
 import com.paypal.transaction_service.entity.Transaction;
 import com.paypal.transaction_service.kafka.KafkaEventProducer;
 import com.paypal.transaction_service.repository.TransactionRepository;
@@ -33,15 +33,14 @@ public class TransactionServiceImpl implements TransactionService {
         this.kafkaEventProducer = kafkaEventProducer;
     }
 
-
-
     @Override
-    public Transaction createTransaction(Transaction request) {
+    public TransactionResponse createTransaction(Transaction request) {
         System.out.println("🚀 Entered createTransaction()");
 
         Long senderId = request.getSenderId();
         Long receiverId = request.getReceiverId();
         Double amount = request.getAmount();
+        String failureReason = null;
 
         // Step 0: Mark transaction as PENDING
         request.setStatus("PENDING");
@@ -49,12 +48,12 @@ public class TransactionServiceImpl implements TransactionService {
         Transaction savedTransaction = repository.save(request);
         System.out.println("📥 Transaction PENDING saved: " + savedTransaction);
 
-        String walletServiceUrl = "http://localhost:8088/api/v1/wallets"; // wallet service base URL
+        String walletServiceUrl = "http://wallet-service:8088/api/v1/wallets";
         HttpHeaders headers = new HttpHeaders();
         headers.set("Content-Type", "application/json");
 
         String holdReference = null;
-        boolean captured = false; // whether capture (actual debit) completed
+        boolean captured = false;
 
         try {
             // Step 1: Place hold on sender wallet
@@ -63,37 +62,39 @@ public class TransactionServiceImpl implements TransactionService {
             ResponseEntity<String> holdResponse = restTemplate.postForEntity(walletServiceUrl + "/hold", holdEntity, String.class);
 
             if (!holdResponse.getStatusCode().is2xxSuccessful() || holdResponse.getBody() == null) {
-                throw new RuntimeException("Failed to place hold: status=" + holdResponse.getStatusCode());
+                failureReason = "Failed to place hold on sender's wallet";
+                throw new RuntimeException(failureReason + ": status=" + holdResponse.getStatusCode());
             }
 
             // Extract hold reference from response safely
             JsonNode holdNode = objectMapper.readTree(holdResponse.getBody());
             if (holdNode.get("holdReference") == null) {
-                throw new RuntimeException("Hold response missing holdReference: " + holdResponse.getBody());
+                failureReason = "Invalid response from wallet service - missing hold reference";
+                throw new RuntimeException(failureReason);
             }
             holdReference = holdNode.get("holdReference").asText();
             System.out.println("🛑 Hold placed: " + holdReference);
 
-            // NEW: check receiver wallet exists BEFORE capture
+            // Check receiver wallet exists BEFORE capture
             try {
                 ResponseEntity<String> receiverCheck = restTemplate.getForEntity(walletServiceUrl + "/" + receiverId, String.class);
                 if (!receiverCheck.getStatusCode().is2xxSuccessful()) {
-                    // release hold and fail the transaction
+                    failureReason = "Receiver wallet not found";
                     tryReleaseHold(walletServiceUrl, holdReference, headers);
                     System.out.println("🔄 Receiver wallet missing → hold released: " + holdReference);
                     savedTransaction.setStatus("FAILED");
                     savedTransaction = repository.save(savedTransaction);
                     System.out.println("❌ Transaction FAILED (receiver wallet missing): " + savedTransaction);
-                    return savedTransaction;
+                    return createResponse(savedTransaction, failureReason);
                 }
             } catch (HttpClientErrorException hx) {
-                // receiver not found or other 4xx
+                failureReason = "Receiver wallet check failed: " + hx.getStatusText();
                 System.err.println("❌ Receiver wallet check failed: " + hx.getResponseBodyAsString());
                 tryReleaseHold(walletServiceUrl, holdReference, headers);
                 savedTransaction.setStatus("FAILED");
                 savedTransaction = repository.save(savedTransaction);
                 System.out.println("❌ Transaction FAILED (receiver check error): " + savedTransaction);
-                return savedTransaction;
+                return createResponse(savedTransaction, failureReason);
             }
 
             // Step 2: Capture hold → debit sender wallet
@@ -102,13 +103,13 @@ public class TransactionServiceImpl implements TransactionService {
             ResponseEntity<String> captureResponse = restTemplate.postForEntity(walletServiceUrl + "/capture", captureEntity, String.class);
 
             if (!captureResponse.getStatusCode().is2xxSuccessful()) {
-                // If capture failed, release hold and fail
+                failureReason = "Failed to capture funds from sender's wallet";
                 System.err.println("❌ Capture failed: status=" + captureResponse.getStatusCode() + " body=" + captureResponse.getBody());
                 tryReleaseHold(walletServiceUrl, holdReference, headers);
                 savedTransaction.setStatus("FAILED");
                 savedTransaction = repository.save(savedTransaction);
                 System.out.println("❌ Transaction FAILED (capture failed): " + savedTransaction);
-                return savedTransaction;
+                return createResponse(savedTransaction, failureReason);
             }
             captured = true;
             System.out.println("💸 Hold captured → sender debited");
@@ -119,11 +120,12 @@ public class TransactionServiceImpl implements TransactionService {
             try {
                 ResponseEntity<String> creditResponse = restTemplate.postForEntity(walletServiceUrl + "/credit", creditEntity, String.class);
                 if (!creditResponse.getStatusCode().is2xxSuccessful()) {
-                    throw new RuntimeException("Failed to credit receiver: status=" + creditResponse.getStatusCode());
+                    failureReason = "Failed to credit receiver's wallet";
+                    throw new RuntimeException(failureReason + ": status=" + creditResponse.getStatusCode());
                 }
                 System.out.println("💰 Receiver credited successfully");
             } catch (HttpClientErrorException creditEx) {
-                // Credit failed AFTER capture — perform compensating refund to sender
+                failureReason = "Failed to credit receiver's wallet";
                 System.err.println("❌ Credit failed: " + creditEx.getResponseBodyAsString());
 
                 // Attempt to refund sender
@@ -133,17 +135,20 @@ public class TransactionServiceImpl implements TransactionService {
                     ResponseEntity<String> refundResponse = restTemplate.postForEntity(walletServiceUrl + "/credit", refundEntity, String.class);
                     if (refundResponse.getStatusCode().is2xxSuccessful()) {
                         System.out.println("🔁 Compensating refund to sender succeeded");
+                        failureReason += " - funds refunded to sender";
                     } else {
                         System.err.println("❌ Compensating refund to sender returned non-2xx: " + refundResponse.getStatusCode());
+                        failureReason += " - refund failed, contact support";
                     }
                 } catch (Exception ex) {
                     System.err.println("❌ Compensating refund to sender failed: " + ex.getMessage());
+                    failureReason += " - refund failed, contact support";
                 }
 
                 savedTransaction.setStatus("FAILED");
                 savedTransaction = repository.save(savedTransaction);
                 System.out.println("❌ Transaction FAILED (credit failed & refunded sender): " + savedTransaction);
-                return savedTransaction;
+                return createResponse(savedTransaction, failureReason);
             }
 
             // Step 4: Mark transaction as SUCCESS
@@ -152,15 +157,28 @@ public class TransactionServiceImpl implements TransactionService {
             System.out.println("✅ Transaction SUCCESS: " + savedTransaction);
 
         } catch (HttpClientErrorException e) {
-            System.err.println("❌ Wallet service returned error: " + e.getResponseBodyAsString());
+            String errorBody = e.getResponseBodyAsString();
+            System.err.println("❌ Wallet service returned error: " + errorBody);
+
+            // Return clean user-friendly message based on error type
+            if (errorBody.contains("InsufficientFundsException") || errorBody.contains("Not enough balance")) {
+                failureReason = "Insufficient funds in your wallet";
+            } else if (errorBody.contains("WalletNotFoundException")) {
+                failureReason = "Wallet not found for the specified user";
+            } else {
+                failureReason = "Transaction failed - please try again";
+            }
+
             if (holdReference != null && !captured) {
                 tryReleaseHold(walletServiceUrl, holdReference, headers);
             }
             savedTransaction.setStatus("FAILED");
             savedTransaction = repository.save(savedTransaction);
             System.out.println("❌ Transaction FAILED saved (4xx): " + savedTransaction);
-            return savedTransaction;
-        } catch (Exception e) {
+            return createResponse(savedTransaction, failureReason);
+        }
+        catch (Exception e) {
+            failureReason = e.getMessage();
             System.err.println("❌ Transaction failed: " + e.getMessage());
             if (holdReference != null && !captured) {
                 tryReleaseHold(walletServiceUrl, holdReference, headers);
@@ -168,7 +186,7 @@ public class TransactionServiceImpl implements TransactionService {
             savedTransaction.setStatus("FAILED");
             savedTransaction = repository.save(savedTransaction);
             System.out.println("❌ Transaction FAILED saved: " + savedTransaction);
-            return savedTransaction;
+            return createResponse(savedTransaction, failureReason);
         }
 
         // Step 6: Send Kafka Event
@@ -181,24 +199,34 @@ public class TransactionServiceImpl implements TransactionService {
             e.printStackTrace();
         }
 
-        return savedTransaction;
+        return createResponse(savedTransaction, "Transaction completed successfully");
+    }
+
+    // Create response with message
+    private TransactionResponse createResponse(Transaction transaction, String message) {
+        TransactionResponse response = new TransactionResponse();
+        response.setId(transaction.getId());
+        response.setSenderId(transaction.getSenderId());
+        response.setReceiverId(transaction.getReceiverId());
+        response.setAmount(transaction.getAmount());
+        response.setTimestamp(transaction.getTimestamp().toString());
+        response.setStatus(transaction.getStatus());
+        response.setMessage(message);
+        return response;
     }
 
     // Helper: best-effort release via path-style endpoint
     private void tryReleaseHold(String walletServiceUrl, String holdReference, HttpHeaders headers) {
         if (holdReference == null) return;
         try {
-            // Use path-style release (matches WalletController: POST /release/{holdReference})
             String releaseUrl = walletServiceUrl + "/release/" + holdReference;
             System.out.println("ℹ️ Attempting hold release via: " + releaseUrl);
             ResponseEntity<String> releaseResp = restTemplate.postForEntity(releaseUrl, null, String.class);
             System.out.println("ℹ️ Release response: status=" + releaseResp.getStatusCode() + " body=" + releaseResp.getBody());
         } catch (Exception ex) {
-            // Best-effort: log and move on (we don't want the whole transaction to crash on release failure)
             System.err.println("❌ Failed to release hold [" + holdReference + "]: " + ex.getMessage());
         }
     }
-
 
     @Override
     public Transaction getTransactionById(Long id) {
@@ -208,6 +236,4 @@ public class TransactionServiceImpl implements TransactionService {
     public List<Transaction> getTransactionsByUser(Long userId) {
         return repository.findBySenderIdOrReceiverId(userId, userId);
     }
-
-
 }

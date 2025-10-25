@@ -12,4 +12,5 @@ import java.util.Optional;
 public interface RewardRepository extends JpaRepository<Reward, Long> {
     List<Reward> findByUserId(Long userId);
     Boolean existsByTransactionId(Long transactionId);
+    Optional<Reward> findByTransactionId(Long transactionId); // ✅ new method
 }

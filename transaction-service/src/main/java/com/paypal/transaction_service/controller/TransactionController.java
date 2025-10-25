@@ -1,6 +1,7 @@
 package com.paypal.transaction_service.controller;
 
 
+import com.paypal.transaction_service.dto.TransactionResponse;
 import com.paypal.transaction_service.entity.Transaction;
 import com.paypal.transaction_service.service.TransactionService;
 import com.paypal.transaction_service.util.JWTUtil;
@@ -44,7 +45,7 @@ public class TransactionController {
                     .body("User ID mismatch: You are not authorized to create this transaction.");
         }
 
-        Transaction created = service.createTransaction(transaction);
+        TransactionResponse created = service.createTransaction(transaction);
         return ResponseEntity.ok(created);
     }
 

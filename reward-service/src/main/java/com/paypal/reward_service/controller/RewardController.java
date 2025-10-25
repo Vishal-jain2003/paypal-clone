@@ -4,15 +4,13 @@ package com.paypal.reward_service.controller;
 
 import com.paypal.reward_service.entity.Reward;
 import com.paypal.reward_service.repository.RewardRepository;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/rewards/")
+@CrossOrigin(origins = "http://localhost:3000")
 public class RewardController {
     private final RewardRepository rewardRepository;
 
@@ -30,6 +28,13 @@ public class RewardController {
     @GetMapping("/user/{userId}")
     public List<Reward> getRewardsByUserId(@PathVariable Long userId) {
         return rewardRepository.findByUserId(userId);
+    }
+
+    // 🔹 Get reward by transaction ID
+    @GetMapping("/transaction/{transactionId}")
+    public Reward getRewardByTransactionId(@PathVariable Long transactionId) {
+        return rewardRepository.findByTransactionId(transactionId)
+                .orElseThrow(() -> new RuntimeException("Reward not found for transaction ID: " + transactionId));
     }
 
 }

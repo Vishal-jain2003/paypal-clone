@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/wallets")
+@CrossOrigin(origins = "http://localhost:3000")
 public class WalletController {
 
     private final WalletService walletService;

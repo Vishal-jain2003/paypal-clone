@@ -9,6 +9,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/notify")
+@CrossOrigin(origins = "http://localhost:3000")
 public class NotificationController {
 
     @Autowired

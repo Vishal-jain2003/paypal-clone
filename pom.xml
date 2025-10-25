@@ -16,6 +16,7 @@
         <module>api-gateway</module>
         <module>wallet-service</module>
 
+
         <!-- Add your other services here -->
     </modules>
 
