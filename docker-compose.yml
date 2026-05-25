@@ -149,6 +149,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: password
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: my-super-secret-key-that-you-never-share
     depends_on:
       - postgres-user
       - kafka
@@ -245,8 +246,10 @@ services:
       - "8080:8080"
     environment:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: my-super-secret-key-that-you-never-share
     depends_on:
       - kafka
+      - redis
     networks:
       - payflow-net
 

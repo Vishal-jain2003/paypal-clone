@@ -13,13 +13,14 @@ import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 import com.paypal.wallet_service.repository.WalletHoldRepository;
 
+import java.time.LocalDateTime;
+
 
 @Service
 public class WalletService {
 
     private final WalletRepository walletRepository;
     private final WalletHoldRepository walletHoldRepository;
-
     private final TransactionRepository transactionRepository;
 
     public WalletService(WalletRepository walletRepository, WalletHoldRepository walletHoldRepository, TransactionRepository transactionRepository) {
@@ -35,7 +36,6 @@ public class WalletService {
         return new WalletResponse(
                 saved.getId(), saved.getUserId(), saved.getCurrency(),
                 saved.getBalance(), saved.getAvailableBalance()
-
         );
     }
 
@@ -48,13 +48,13 @@ public class WalletService {
         Wallet wallet = walletRepository.findByUserIdAndCurrency(request.getUserId(), "INR")
                 .orElseThrow(() -> new NotFoundException("Wallet not found for user: " + request.getUserId()));
 
-        wallet.setBalance(wallet.getBalance() + request.getAmount());
-        wallet.setAvailableBalance(wallet.getAvailableBalance() + request.getAmount());
+        long amount = request.getAmount().longValue();
+        wallet.setBalance(wallet.getBalance() + amount);
+        wallet.setAvailableBalance(wallet.getAvailableBalance() + amount);
         Wallet saved = walletRepository.save(wallet);
-        Long amount = request.getAmount();
-        transactionRepository.save(
-                new Transaction(wallet.getId(), "CREDIT", amount, "SUCCESS")
-        );
+
+        transactionRepository.save(new Transaction(wallet.getId(), "CREDIT", amount, "SUCCESS"));
+
         System.out.println("✅ CREDIT done: walletId=" + saved.getId() +
                 ", newBalance=" + saved.getBalance() +
                 ", availableBalance=" + saved.getAvailableBalance());
@@ -62,7 +62,6 @@ public class WalletService {
         return new WalletResponse(
                 saved.getId(), saved.getUserId(), saved.getCurrency(),
                 saved.getBalance(), saved.getAvailableBalance()
-
         );
     }
 
@@ -73,15 +72,19 @@ public class WalletService {
                 ", currency=" + request.getCurrency());
 
         Wallet wallet = walletRepository.findByUserIdAndCurrency(request.getUserId(), "INR")
-                .orElseThrow(() -> new NotFoundException("Wallet not found for user: "+ request.getUserId()));
+                .orElseThrow(() -> new NotFoundException("Wallet not found for user: " + request.getUserId()));
 
-        if (wallet.getAvailableBalance() < request.getAmount()) {
+        long amount = request.getAmount().longValue();
+
+        if (wallet.getAvailableBalance() < amount) {
             throw new InsufficientFundsException("Not enough balance");
         }
 
-        wallet.setBalance(wallet.getBalance() - request.getAmount());
-        wallet.setAvailableBalance(wallet.getAvailableBalance() - request.getAmount());
+        wallet.setBalance(wallet.getBalance() - amount);
+        wallet.setAvailableBalance(wallet.getAvailableBalance() - amount);
         Wallet saved = walletRepository.save(wallet);
+
+        transactionRepository.save(new Transaction(wallet.getId(), "DEBIT", amount, "SUCCESS"));
 
         System.out.println("✅ DEBIT done: walletId=" + saved.getId() +
                 ", newBalance=" + saved.getBalance() +
@@ -108,17 +111,20 @@ public class WalletService {
         Wallet wallet = walletRepository.findByUserIdAndCurrency(request.getUserId(), request.getCurrency())
                 .orElseThrow(() -> new NotFoundException("Wallet not found for user: " + request.getUserId()));
 
-        if (wallet.getAvailableBalance() < request.getAmount()) {
+        long amount = request.getAmount().longValue();
+
+        if (wallet.getAvailableBalance() < amount) {
             throw new InsufficientFundsException("Not enough balance to hold");
         }
 
-        wallet.setAvailableBalance(wallet.getAvailableBalance() - request.getAmount());
+        wallet.setAvailableBalance(wallet.getAvailableBalance() - amount);
 
         WalletHold hold = new WalletHold();
         hold.setWallet(wallet);
-        hold.setAmount(request.getAmount());
+        hold.setAmount(amount);
         hold.setHoldReference("HOLD-" + System.currentTimeMillis());
         hold.setStatus("ACTIVE");
+        hold.setExpiresAt(LocalDateTime.now().plusMinutes(30));
 
         walletRepository.save(wallet);
         walletHoldRepository.save(hold);
@@ -164,7 +170,4 @@ public class WalletService {
 
         return new HoldResponse(hold.getHoldReference(), hold.getAmount(), hold.getStatus());
     }
-
-
-
 }

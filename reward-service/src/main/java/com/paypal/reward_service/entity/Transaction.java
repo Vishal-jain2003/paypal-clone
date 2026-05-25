@@ -1,108 +1,43 @@
 package com.paypal.reward_service.entity;
 
-
-import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.time.LocalDateTime;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class Transaction {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @Column(nullable = false)
     private Long senderId;
-
-    @Column(nullable = false)
     private Long receiverId;
-
-
-    @Column(nullable = false)
     private Double amount;
-
-    @Column(nullable = false)
     private LocalDateTime timestamp;
-
-    @Column(nullable = false)
     private String status;
 
     public Transaction() {}
 
-    public Transaction(Long senderId, Long receiverId,
-                       String senderNameSnapshot, String receiverNameSnapshot,
-                       Double amount, LocalDateTime timestamp, String status) {
-        this.senderId = senderId;
-        this.receiverId = receiverId;
-        this.amount = amount;
-        this.timestamp = timestamp;
-        this.status = status;
-    }
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
 
-    @PrePersist
-    public void prePersist() {
-        if (timestamp == null) {
-            timestamp = LocalDateTime.now();
-        }
-        if (status == null) {
-            status = "PENDING";
-        }
-    }
+    public Long getSenderId() { return senderId; }
+    public void setSenderId(Long senderId) { this.senderId = senderId; }
 
-    // Getters and setters
-    public Long getId() {
-        return id;
-    }
+    public Long getReceiverId() { return receiverId; }
+    public void setReceiverId(Long receiverId) { this.receiverId = receiverId; }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
+    public Double getAmount() { return amount; }
+    public void setAmount(Double amount) { this.amount = amount; }
 
-    public Long getSenderId() {
-        return senderId;
-    }
-    public void setSenderId(Long senderId) {
-        this.senderId = senderId;
-    }
+    public LocalDateTime getTimestamp() { return timestamp; }
+    public void setTimestamp(LocalDateTime timestamp) { this.timestamp = timestamp; }
 
-    public Long getReceiverId() {
-        return receiverId;
-    }
-    public void setReceiverId(Long receiverId) {
-        this.receiverId = receiverId;
-    }
-
-    public Double getAmount() {
-        return amount;
-    }
-    public void setAmount(Double amount) {
-        this.amount = amount;
-    }
-
-    public LocalDateTime getTimestamp() {
-        return timestamp;
-    }
-    public void setTimestamp(LocalDateTime timestamp) {
-        this.timestamp = timestamp;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-    public void setStatus(String status) {
-        this.status = status;
-    }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 
     @Override
     public String toString() {
-        return "Transaction{" +
-                "id=" + id +
-                ", senderId=" + senderId +
-                ", receiverId=" + receiverId +
-                ", amount=" + amount +
-                ", timestamp=" + timestamp +
-                ", status='" + status + '\'' +
-                '}';
+        return "Transaction{id=" + id + ", senderId=" + senderId +
+                ", receiverId=" + receiverId + ", amount=" + amount +
+                ", status='" + status + "'}";
     }
 }
-

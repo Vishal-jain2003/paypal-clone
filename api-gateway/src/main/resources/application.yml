@@ -98,6 +98,9 @@ resilience4j:
         timeout-duration: 0
         register-health-indicator: true
 
+jwt:
+  secret: ${JWT_SECRET:my-super-secret-key-that-you-never-share}
+
 logging:
   level:
     org.springframework.cloud.gateway: DEBUG

@@ -1,30 +1,25 @@
 package com.paypal.user_service.util;
 
-
 import io.jsonwebtoken.JwtException;
-import org.springframework.beans.factory.annotation.Value;  // ✅ correct
-
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.security.Key;
-import io.jsonwebtoken.security.Keys;
-
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-
-import org.springframework.stereotype.Component;
-
-
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
 @Component
 public class JWTUtil {
-    private static final String SECRET = "secret123secret123secret123secret12";
+
+    @Value("${jwt.secret}")
+    private String secret;
 
     private Key getSigningKey() {
-        return Keys.hmacShaKeyFor(SECRET.getBytes());
+        return Keys.hmacShaKeyFor(secret.getBytes());
     }
 
     public boolean validateToken(String token, String username) {
@@ -32,7 +27,6 @@ public class JWTUtil {
             String extractedUsername = extractUsername(token);
             return (extractedUsername.equals(username) && !isTokenExpired(token));
         } catch (JwtException e) {
-            // catches expired, malformed, or tampered tokens
             return false;
         }
     }
@@ -47,7 +41,7 @@ public class JWTUtil {
         return expiration.before(new Date());
     }
 
-    public String extractUsername(String token){
+    public String extractUsername(String token) {
         return Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
                 .build()
@@ -62,13 +56,12 @@ public class JWTUtil {
         claims.put("role", role);
         return Jwts.builder()
                 .setClaims(claims)
-                .setSubject(email) // Still keeping email as subject for backward compatibility
+                .setSubject(email)
                 .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + 86400000)) // 1 day
+                .setExpiration(new Date(System.currentTimeMillis() + 86400000))
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
                 .compact();
     }
-
 
     public String extractRole(String token) {
         return (String) Jwts.parserBuilder()
@@ -89,11 +82,4 @@ public class JWTUtil {
                         .get("userId").toString()
         );
     }
-
-
-
-
-
-
-
 }

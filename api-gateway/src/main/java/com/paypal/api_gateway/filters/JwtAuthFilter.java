@@ -13,9 +13,14 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-
 @Component
 public class JwtAuthFilter implements GlobalFilter, Ordered {
+
+    private final JwtUtil jwtUtil;
+
+    public JwtAuthFilter(JwtUtil jwtUtil) {
+        this.jwtUtil = jwtUtil;
+    }
 
     private static final List<String> PUBLIC_PATHS = List.of(
             "/auth/signup",
@@ -23,13 +28,12 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
     );
 
     @Override
-    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain){
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
         String normalizedPath = path.replaceAll("/+$", "");
 
         System.out.println("Incoming request path: " + normalizedPath);
 
-        // Allow public paths
         if (PUBLIC_PATHS.contains(normalizedPath) || normalizedPath.startsWith("/auth/")) {
             System.out.println("Public path, skipping auth check: " + normalizedPath);
             return chain.filter(exchange);
@@ -46,14 +50,13 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
         try {
             String token = authHeader.substring(7);
-            Claims claims = JwtUtil.validateToken(token);
+            Claims claims = jwtUtil.validateToken(token);
 
             System.out.println("✅ Token validated. Claims:");
             System.out.println("   userId=" + claims.get("userId"));
             System.out.println("   email=" + claims.getSubject());
             System.out.println("   role=" + claims.get("role"));
 
-            // Mutate request with claims
             ServerWebExchange mutatedExchange = exchange.mutate()
                     .request(exchange.getRequest().mutate()
                             .header("X-User-Email", claims.getSubject())
